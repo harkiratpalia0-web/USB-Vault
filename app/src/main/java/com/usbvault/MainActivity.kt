@@ -8,6 +8,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.widget.*
+import android.app.AlertDialog
 import android.util.Base64
 import java.io.*
 import java.security.MessageDigest
