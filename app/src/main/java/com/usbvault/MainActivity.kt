@@ -94,8 +94,7 @@ class MainActivity : Activity() {
                 verifyKey(Uri.parse(saved))
                 status.text = "USB passkey verified successfully!"
             } catch (e: Exception) {
-                status.text =
-                    "USB not verified: ${e.message}. Register a new key if appropriate."
+                status.text = "USB not verified: ${e.message}"
             }
         }
     }
@@ -148,28 +147,25 @@ class MainActivity : Activity() {
                             "USB passkey verified successfully!"
                     } catch (e: Exception) {
                         status.text =
-                            "USB selected. ${e.message}. Register a new key if needed."
+                            "USB selected. ${e.message}"
                     }
                 }
 
                 SELECT_MEDIA -> {
                     val uri = data.data
                         ?: throw Exception("Media not selected.")
-
                     chooseStorage(uri)
                 }
 
                 SELECT_ENCRYPTED -> {
                     val uri = data.data
                         ?: throw Exception("Encrypted file not selected.")
-
                     prepareDecryption(uri)
                 }
 
                 CREATE_OUTPUT -> {
                     val uri = data.data
-                        ?: throw Exception("Output location not selected.")
-
+                        ?: throw Exception("Output not selected.")
                     decryptTo(uri)
                 }
             }
@@ -184,16 +180,15 @@ class MainActivity : Activity() {
         val saved = prefs.getString("usb_uri", null)
 
         if (saved == null) {
-            status.text = "Select your USB pendrive first."
+            status.text = "Select USB pendrive first."
             return
         }
 
         AlertDialog.Builder(this)
             .setTitle("Register New USB Key")
             .setMessage(
-                "This replaces the existing USB key and registration. " +
-                "Old encrypted files may become permanently unrecoverable. " +
-                "Continue only if you accept this."
+                "A new key will replace the old key. " +
+                "Previously encrypted files may become unrecoverable. Continue?"
             )
             .setPositiveButton("REGISTER") { _, _ ->
                 try {
@@ -236,9 +231,7 @@ class MainActivity : Activity() {
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME
             ),
-            null,
-            null,
-            null
+            null, null, null
         )?.use { cursor ->
 
             while (cursor.moveToNext()) {
@@ -250,7 +243,6 @@ class MainActivity : Activity() {
                 )
 
                 if (name == keyFile) {
-
                     val id = cursor.getString(
                         cursor.getColumnIndexOrThrow(
                             DocumentsContract.Document.COLUMN_DOCUMENT_ID
@@ -261,36 +253,26 @@ class MainActivity : Activity() {
                         DocumentsContract.buildDocumentUriUsingTree(
                             treeUri, id
                         )
-
                     break
                 }
             }
         } ?: throw Exception("Cannot read USB folder.")
 
-        // Remove old key if present.
-
-        if (oldKeyUri != null) {
-            val deleted = DocumentsContract.deleteDocument(
-                contentResolver,
-                oldKeyUri!!
-            )
-
-            if (!deleted) {
-                throw Exception("Cannot replace old USB key.")
-            }
-        }
-
-        // Generate a new 256-bit key.
-
         val newKey = ByteArray(32)
         SecureRandom().nextBytes(newKey)
 
         val encoded = Base64.encodeToString(
-            newKey,
-            Base64.NO_WRAP
+            newKey, Base64.NO_WRAP
         )
 
-        // Create key file on USB.
+        if (oldKeyUri != null) {
+            if (!DocumentsContract.deleteDocument(
+                    contentResolver, oldKeyUri!!
+                )
+            ) {
+                throw Exception("Cannot replace old USB key.")
+            }
+        }
 
         val newUri = DocumentsContract.createDocument(
             contentResolver,
@@ -299,14 +281,12 @@ class MainActivity : Activity() {
             ),
             "application/octet-stream",
             keyFile
-        ) ?: throw Exception("Cannot create USB key file.")
+        ) ?: throw Exception("Cannot create USB key.")
 
         contentResolver.openOutputStream(newUri, "w")?.use {
             it.write(encoded.toByteArray(Charsets.UTF_8))
             it.flush()
         } ?: throw Exception("Cannot write USB key.")
-
-        // Register SHA-256 hash on phone.
 
         val hash = MessageDigest.getInstance("SHA-256")
             .digest(newKey)
@@ -320,7 +300,7 @@ class MainActivity : Activity() {
             .commit()
 
         if (!saved) {
-            throw Exception("Cannot save key registration on phone.")
+            throw Exception("Cannot save key registration.")
         }
 
         status.text =
@@ -354,9 +334,7 @@ class MainActivity : Activity() {
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME
             ),
-            null,
-            null,
-            null
+            null, null, null
         )?.use { cursor ->
 
             while (cursor.moveToNext()) {
@@ -379,7 +357,6 @@ class MainActivity : Activity() {
                         DocumentsContract.buildDocumentUriUsingTree(
                             treeUri, id
                         )
-
                     break
                 }
             }
@@ -409,8 +386,7 @@ class MainActivity : Activity() {
             ?: throw Exception("Key registration missing.")
 
         val expected = Base64.decode(
-            savedHash,
-            Base64.DEFAULT
+            savedHash, Base64.DEFAULT
         )
 
         if (!MessageDigest.isEqual(hash, expected)) {
@@ -437,7 +413,6 @@ class MainActivity : Activity() {
                 Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "*/*"
-
                     putExtra(
                         Intent.EXTRA_MIME_TYPES,
                         arrayOf("image/*", "video/*")
@@ -463,7 +438,6 @@ class MainActivity : Activity() {
             .setItems(options) { _, choice ->
 
                 try {
-
                     val key = requireKey()
                     val name = getFileName(mediaUri) + ".uvault"
 
@@ -473,19 +447,15 @@ class MainActivity : Activity() {
                             File(filesDir, "EncryptedVault")
 
                         if (!folder.exists() && !folder.mkdirs()) {
-                            throw Exception(
-                                "Cannot create private folder."
-                            )
+                            throw Exception("Cannot create private folder.")
                         }
 
                         val output = File(folder, name)
 
                         contentResolver.openInputStream(mediaUri)?.use { input ->
-
                             FileOutputStream(output).use { out ->
                                 encryptStream(input, out, key)
                             }
-
                         } ?: throw Exception("Cannot read media.")
 
                         status.text =
@@ -512,13 +482,11 @@ class MainActivity : Activity() {
                             ) ?: throw Exception("Cannot create USB file.")
 
                         contentResolver.openInputStream(mediaUri)?.use { input ->
-
                             contentResolver.openOutputStream(
                                 outputUri, "w"
                             )?.use { out ->
                                 encryptStream(input, out, key)
                             } ?: throw Exception("Cannot write to USB.")
-
                         } ?: throw Exception("Cannot read media.")
 
                         status.text =
@@ -543,7 +511,8 @@ class MainActivity : Activity() {
         val nonce = ByteArray(12)
         SecureRandom().nextBytes(nonce)
 
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        val cipher =
+            Cipher.getInstance("AES/GCM/NoPadding")
 
         cipher.init(
             Cipher.ENCRYPT_MODE,
@@ -648,7 +617,6 @@ class MainActivity : Activity() {
                 )
 
                 CipherInputStream(input, cipher).use { decrypted ->
-
                     FileOutputStream(temp).use { out ->
                         decrypted.copyTo(out)
                     }
@@ -659,21 +627,12 @@ class MainActivity : Activity() {
             contentResolver.openOutputStream(
                 outputUri, "w"
             )?.use { out ->
-
                 FileInputStream(temp).use { input ->
                     input.copyTo(out)
                 }
-
             } ?: throw Exception("Cannot save decrypted media.")
 
             status.text = "Media decrypted successfully!"
-
-        } catch (e: Exception) {
-
-            status.text =
-                "Decryption failed: ${e.message}"
-
-            throw e
 
         } finally {
             temp.delete()
@@ -687,10 +646,15 @@ class MainActivity : Activity() {
         contentResolver.query(
             uri,
             arrayOf(OpenableColumns.DISPLAY_NAME),
-            null,
-            null,
-            null
+            null, null, null
         )?.use { cursor ->
 
             if (cursor.moveToFirst()) {
-                name
+                name = cursor.getString(0) ?: name
+            }
+        }
+
+        return name
+    }
+}
+
