@@ -1,3 +1,4 @@
+
 package com.usbvault
 
 import android.app.Activity
@@ -56,29 +57,25 @@ class MainActivity : Activity() {
             resultCode == RESULT_OK
         ) {
             val uri = data?.data ?: return
-            status.text = "Selected USB URI: $uri"
 
-contentResolver.takePersistableUriPermission(
-    uri,
-    Intent.FLAG_GRANT_READ_URI_PERMISSION or
-    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-)
+            status.text = "USB device selected. Checking storage..."
+
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
 
             try {
-                verifyOrCreateKey(cleanUsbUri(uri))
+                verifyOrCreateKey(uri)
             } catch (e: Exception) {
                 status.text = "USB error: ${e.message}"
             }
         }
     }
 
-    private fun cleanUsbUri(uri: Uri): Uri {
-    val cleaned = uri.toString()
-        .replace(" ", "%20")
-        .replace("com.android%20.externalstorage", "com.android.externalstorage")
+    private fun verifyOrCreateKey(treeUri: Uri) {
 
-    return Uri.parse(cleaned)
-    }
         val resolver = contentResolver
 
         val childrenUri =
