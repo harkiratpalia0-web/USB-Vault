@@ -56,6 +56,7 @@ class MainActivity : Activity() {
             resultCode == RESULT_OK
         ) {
             val uri = data?.data ?: return
+            status.text = "Selected USB URI: $uri"
 
 contentResolver.takePersistableUriPermission(
     uri,
