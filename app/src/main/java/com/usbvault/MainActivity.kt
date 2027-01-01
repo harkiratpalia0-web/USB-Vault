@@ -1,3 +1,4 @@
+
 package com.usbvault
 
 import android.app.Activity
@@ -17,6 +18,10 @@ class MainActivity : Activity() {
     private val requestCode = 100
     private val keyFile = "USB_VAULT_KEY.dat"
 
+    private val prefs by lazy {
+        getSharedPreferences("vault", MODE_PRIVATE)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -29,29 +34,13 @@ class MainActivity : Activity() {
         title.textSize = 28f
 
         status = TextView(this)
-        status.text = "Connect your USB pendrive."
+        status.text = "Checking USB pendrive..."
 
         val button = Button(this)
         button.text = "Select USB Pendrive"
 
         button.setOnClickListener {
-            try {
-                val intent = Intent(
-                    Intent.ACTION_OPEN_DOCUMENT_TREE
-                ).apply {
-                    addFlags(
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
-                        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
-                        Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
-                    )
-                }
-
-                startActivityForResult(intent, requestCode)
-
-            } catch (e: Exception) {
-                status.text = "USB error: ${e.message}"
-            }
+            selectUSB()
         }
 
         layout.addView(title)
@@ -59,6 +48,52 @@ class MainActivity : Activity() {
         layout.addView(button)
 
         setContentView(layout)
+
+        val savedUri = prefs.getString("usb_uri", null)
+
+        if (savedUri != null) {
+            try {
+                val uri = Uri.parse(savedUri)
+
+                val permissionExists =
+                    contentResolver.persistedUriPermissions.any {
+                        it.uri == uri && it.isReadPermission
+                    }
+
+                if (!permissionExists) {
+                    status.text =
+                        "USB permission expired. Select your pendrive again."
+                } else {
+                    verifyOrCreateKey(uri)
+                }
+
+            } catch (e: Exception) {
+                status.text =
+                    "USB unavailable. Connect your pendrive and select it again."
+            }
+        } else {
+            status.text = "Connect your USB pendrive."
+        }
+    }
+
+    private fun selectUSB() {
+        try {
+            val intent = Intent(
+                Intent.ACTION_OPEN_DOCUMENT_TREE
+            ).apply {
+                addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+                )
+            }
+
+            startActivityForResult(intent, requestCode)
+
+        } catch (e: Exception) {
+            status.text = "USB error: ${e.message}"
+        }
     }
 
     override fun onActivityResult(
@@ -71,17 +106,15 @@ class MainActivity : Activity() {
         if (requestCode != this.requestCode) return
 
         if (resultCode != RESULT_OK) {
-            status.text = "USB folder selection cancelled."
+            status.text = "USB selection cancelled."
             return
         }
 
-        val resultIntent = data ?: run {
-            status.text = "USB error: No folder returned."
-            return
-        }
+        val resultIntent = data
+        val uri = resultIntent?.data
 
-        val uri = resultIntent.data ?: run {
-            status.text = "USB error: Invalid folder URI."
+        if (uri == null) {
+            status.text = "USB error: No folder selected."
             return
         }
 
@@ -91,10 +124,8 @@ class MainActivity : Activity() {
                 Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             )
 
-            if (flags and Intent.FLAG_GRANT_READ_URI_PERMISSION == 0 ||
-                flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION == 0
-            ) {
-                throw Exception("USB read/write permission not granted.")
+            if (flags and Intent.FLAG_GRANT_READ_URI_PERMISSION == 0) {
+                throw Exception("USB read permission not granted.")
             }
 
             contentResolver.takePersistableUriPermission(
@@ -102,7 +133,15 @@ class MainActivity : Activity() {
                 flags
             )
 
-            status.text = "USB selected. Checking storage..."
+            val saved = prefs.edit()
+                .putString("usb_uri", uri.toString())
+                .commit()
+
+            if (!saved) {
+                throw Exception("Could not save USB selection.")
+            }
+
+            status.text = "USB selected. Checking passkey..."
 
             verifyOrCreateKey(uri)
 
@@ -132,7 +171,7 @@ class MainActivity : Activity() {
 
         var keyUri: Uri? = null
 
-        resolver.query(
+        val cursor = resolver.query(
             childrenUri,
             arrayOf(
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
@@ -141,50 +180,48 @@ class MainActivity : Activity() {
             null,
             null,
             null
-        )?.use { cursor ->
+        ) ?: throw Exception("Cannot read USB folder.")
 
-            val idIndex = cursor.getColumnIndexOrThrow(
+        cursor.use {
+            val idIndex = it.getColumnIndexOrThrow(
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID
             )
 
-            val nameIndex = cursor.getColumnIndexOrThrow(
+            val nameIndex = it.getColumnIndexOrThrow(
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME
             )
 
-            while (cursor.moveToNext()) {
-
-                val name = cursor.getString(nameIndex)
-
-                if (name == keyFile) {
-
-                    val id = cursor.getString(idIndex)
+            while (it.moveToNext()) {
+                if (it.getString(nameIndex) == keyFile) {
+                    val id = it.getString(idIndex)
 
                     keyUri =
                         DocumentsContract.buildDocumentUriUsingTree(
                             treeUri,
                             id
                         )
-
                     break
                 }
             }
-        } ?: throw Exception("Cannot read USB folder.")
-
-        val prefs = getSharedPreferences(
-            "vault",
-            MODE_PRIVATE
-        )
+        }
 
         val savedHash = prefs.getString("key_hash", null)
-
         val existingKeyUri = keyUri
 
         if (existingKeyUri == null) {
 
             if (savedHash != null) {
-                status.text =
-                    "Key missing! Vault remains locked."
+                status.text = "Key missing! Vault remains locked."
                 return
+            }
+
+            val hasWritePermission =
+                resolver.persistedUriPermissions.any {
+                    it.uri == treeUri && it.isWritePermission
+                }
+
+            if (!hasWritePermission) {
+                throw Exception("USB write permission required.")
             }
 
             val key = ByteArray(32)
@@ -210,23 +247,18 @@ class MainActivity : Activity() {
             val hash = MessageDigest.getInstance("SHA-256")
                 .digest(key)
 
-            val hashSaved = prefs.edit()
+            val saved = prefs.edit()
                 .putString(
                     "key_hash",
-                    Base64.encodeToString(
-                        hash,
-                        Base64.NO_WRAP
-                    )
+                    Base64.encodeToString(hash, Base64.NO_WRAP)
                 )
                 .commit()
 
-            if (!hashSaved) {
+            if (!saved) {
                 throw Exception("Cannot save key registration.")
             }
 
-            status.text =
-                "USB passkey created successfully!"
-
+            status.text = "USB passkey created successfully!"
             return
         }
 
@@ -262,11 +294,8 @@ class MainActivity : Activity() {
         }
 
         if (MessageDigest.isEqual(hash, savedHashBytes)) {
-
             status.text = "USB passkey verified successfully!"
-
         } else {
-
             status.text = "Incorrect USB key! Vault locked."
         }
     }
