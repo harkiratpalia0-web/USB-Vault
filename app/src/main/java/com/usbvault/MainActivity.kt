@@ -57,6 +57,7 @@ class MainActivity : Activity() {
             resultCode == RESULT_OK
         ) {
             val uri = data?.data ?: return
+            status.text = "ORIGINAL URI: ${uri}"
 
             status.text = "USB device selected. Checking storage..."
 
@@ -69,6 +70,8 @@ class MainActivity : Activity() {
             try {
                 verifyOrCreateKey(uri)
             } catch (e: Exception) {
+    status.text = "ORIGINAL: ${uri}\nERROR: ${e.message}"
+            }
                 status.text = "USB error: ${e.message}"
             }
         }
