@@ -1,4 +1,3 @@
-
 package com.usbvault
 
 import android.app.Activity
@@ -7,9 +6,9 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.widget.*
+import android.util.Base64
 import java.security.MessageDigest
 import java.security.SecureRandom
-import android.util.Base64
 
 class MainActivity : Activity() {
 
@@ -57,21 +56,22 @@ class MainActivity : Activity() {
             resultCode == RESULT_OK
         ) {
             val uri = data?.data ?: return
-            status.text = "ORIGINAL URI: ${uri}"
-
-            status.text = "USB device selected. Checking storage..."
-
-            contentResolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            )
 
             try {
-    verifyOrCreateKey(uri)
-} catch (e: Exception) {
-    status.text = "ORIGINAL: ${uri}\nERROR: ${e.message}"
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+
+                status.text = "USB selected. Checking storage..."
+                verifyOrCreateKey(uri)
+
+            } catch (e: Exception) {
+                status.text = "USB error: ${e.message}"
             }
+        }
+    }
 
     private fun verifyOrCreateKey(treeUri: Uri) {
 
