@@ -57,6 +57,9 @@ class MainActivity : Activity() {
         ) {
             val uri = data?.data ?: return
 
+            status.text = "RAW URI: ${uri.toString()}"
+return
+
             try {
                 contentResolver.takePersistableUriPermission(
                     uri,
