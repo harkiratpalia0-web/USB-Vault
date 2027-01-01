@@ -68,14 +68,10 @@ class MainActivity : Activity() {
             )
 
             try {
-                verifyOrCreateKey(uri)
-            } catch (e: Exception) {
+    verifyOrCreateKey(uri)
+} catch (e: Exception) {
     status.text = "ORIGINAL: ${uri}\nERROR: ${e.message}"
             }
-                status.text = "USB error: ${e.message}"
-            }
-        }
-    }
 
     private fun verifyOrCreateKey(treeUri: Uri) {
 
