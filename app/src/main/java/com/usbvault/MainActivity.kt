@@ -65,14 +65,20 @@ contentResolver.takePersistableUriPermission(
 )
 
             try {
-                verifyOrCreateKey(uri)
+                verifyOrCreateKey(cleanUsbUri(uri))
             } catch (e: Exception) {
                 status.text = "USB error: ${e.message}"
             }
         }
     }
 
-    private fun verifyOrCreateKey(treeUri: Uri) {
+    private fun cleanUsbUri(uri: Uri): Uri {
+    val cleaned = uri.toString()
+        .replace(" ", "%20")
+        .replace("com.android%20.externalstorage", "com.android.externalstorage")
+
+    return Uri.parse(cleaned)
+    }
         val resolver = contentResolver
 
         val childrenUri =
