@@ -3,4 +3,12 @@
     <color name="vault_background">#100D1C</color>
     <color name="vault_primary">#B69CFF</color>
     <color name="vault_text">#FFFFFF</color>
+
+    <style name="VaultTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/vault_primary</item>
+        <item name="android:statusBarColor">@color/vault_background</item>
+        <item name="android:navigationBarColor">@color/vault_background</item>
+        <item name="android:windowBackground">@color/vault_background</item>
+    </style>
 </resources>
